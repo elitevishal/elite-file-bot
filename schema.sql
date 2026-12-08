@@ -31,3 +31,12 @@ CREATE TABLE IF NOT EXISTS detected_channels (
   active     INTEGER NOT NULL DEFAULT 1,
   added_at   INTEGER NOT NULL
 );
+
+
+-- Remember the last verified file link for 30 minutes so /start can resend it.
+CREATE TABLE IF NOT EXISTS user_access (
+  user_id     INTEGER PRIMARY KEY,
+  code        TEXT NOT NULL,
+  expires_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_user_access_expiry ON user_access (expires_at);
