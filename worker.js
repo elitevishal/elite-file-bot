@@ -9,7 +9,7 @@
  *   FORCE_CHANNELS    optional override "@a,-100123"
  *   AUTO_APPROVE      "1" default
  *   DELETE_AFTER_MIN  "30"
- *   BRAND_NAME, CHANNEL_URL, PRIVATE_CHANNEL_URL, HUB_URL
+ *   BRAND_NAME, CHANNEL_URL, HUB_URL
  */
 
 const D = {
@@ -70,7 +70,6 @@ const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type':
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const brand = (env) => (env.BRAND_NAME || D.BRAND).toUpperCase();
 const channelUrl = (env) => env.CHANNEL_URL || D.CHANNEL;
-const privateChannelUrl = (env) => env.PRIVATE_CHANNEL_URL || D.PRIVATE_CHANNEL;
 const hubUrl = (env) => env.HUB_URL || D.HUB;
 const delMin = (env) => { const n = parseInt(env.DELETE_AFTER_MIN || '30', 10); return Number.isFinite(n) && n >= 0 ? n : 30; };
 
@@ -82,20 +81,17 @@ function newCode() {
 }
 
 /* channel list: env override, else auto-detected */
+const REQUIRED_CHANNELS = ['@elitevishal', '-1003835376484'];
+
 async function channels(env) {
+  // Explicit env override is supported; otherwise always enforce both required channels.
   const raw = (env.FORCE_CHANNELS || '').trim();
-  if (raw) return raw.split(',').map((x) => x.trim()).filter(Boolean);
-  try {
-    const r = await env.DB.prepare('SELECT chat_id FROM detected_channels WHERE active = 1 ORDER BY added_at ASC').all();
-    return (r.results || []).map((x) => String(x.chat_id));
-  } catch (e) { return []; }
+  if (raw) return [...new Set(raw.split(',').map((x) => x.trim()).filter(Boolean))];
+  return REQUIRED_CHANNELS;
 }
 
-const chanLabel = (ref) => (ref.startsWith('@') ? ref : ref.startsWith('-100') ? 'Private Channel' : ref);
-const chanLink = (ref, env) => ref.startsWith('@')
-  ? `https://t.me/${ref.slice(1)}`
-  : ref.startsWith('-100') ? privateChannelUrl(env)
-  : `https://t.me/${ref}`;
+const chanLabel = (ref) => ref === '@elitevishal' ? '@elitevishal' : ref === '-1003835376484' ? 'Private Channel' : (ref.startsWith('@') ? ref : 'Channel');
+const chanLink = (ref) => ref === '@elitevishal' ? 'https://t.me/elitevishal' : ref === '-1003835376484' ? 'https://t.me/+3ACxRd5KaGlhYmM1' : ref.startsWith('@') ? `https://t.me/${ref.slice(1)}` : ref.startsWith('-100') ? `https://t.me/c/${ref.slice(4)}` : `https://t.me/${ref}`;
 
 async function missingChannels(env, userId) {
   const list = await channels(env);
@@ -129,16 +125,16 @@ async function kbMain(env) {
   const list = await channels(env);
   const rows = [];
   for (const ch of list) {
-    const label = ch.startsWith('@') ? ch : 'Channel';
-    rows.push([{ text: `Join ${label}`, url: chanLink(ch, env) }]);
+    const label = chanLabel(ch);
+    rows.push([{ text: `📢 Join ${label}`, url: chanLink(ch) }]);
   }
-  if (!rows.length) rows.push([{ text: '📢 Join @elitevishal', url: channelUrl(env) }, { text: '📢 Join Private Channel', url: privateChannelUrl(env) }]);
+  if (!rows.length) rows.push([{ text: '📢 Join Channel', url: channelUrl(env) }]);
   rows.push([{ text: '🌐 Elite Websites', url: hubUrl(env) }]);
   return { inline_keyboard: rows };
 }
 
-function kbJoin(missing, code, env) {
-  const rows = missing.map((ch) => [{ text: `Join ${chanLabel(ch)}`, url: chanLink(ch, env) }]);
+function kbJoin(missing, code) {
+  const rows = missing.map((ch) => [{ text: `📢 Join ${chanLabel(ch)}`, url: chanLink(ch) }]);
   rows.push([{ text: '✅ I Joined — Get File', callback_data: `chk:${code}` }]);
   return { inline_keyboard: rows };
 }
@@ -160,7 +156,7 @@ async function onMyChatMember(m, env) {
       try {
         await tg(env, 'sendMessage', {
           chat_id: env.ADMIN_ID,
-          text: `${FLOWER} <b>Channel detected</b>\n\n<b>${esc(chat.title || 'Channel')}</b>\n<code>${chat.id}</code>\n\nIt has been added to the required channels.`,
+          text: `${FLOWER} <b>Channel detected</b>\n\n<b>${esc(chat.title || 'Channel')}</b>\n<code>${chat.id}</code>\n\nAdded to the required join list.`,
           parse_mode: 'HTML'
         });
       } catch (e) {}
@@ -197,7 +193,7 @@ async function onMessage(u, env) {
       const t = isAdmin
         ? `${capHead(env)}\n\n👑 <b>Admin Panel</b>\n\n📤 Send a file → get a share link\n\n` +
           `<b>Commands</b>\n📋 /list\n📊 /stats\n📢 /channels\n🧹 /clean\n🗑 /del CODE\n\n` + capFoot(env)
-        : `${capHead(env)}\n\n👋 <b>Welcome</b>\n\nThis bot sends files using share links.\n\nOpen a file link to receive the file instantly.\n\n` + capFoot(env);
+        : `${capHead(env)}\n\n👋 <b>Welcome</b>\n\nThis bot delivers files through share links.\n\nOpen a valid file link to receive the file.\n\n` + capFoot(env);
       await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: await kbMain(env) });
       return;
     }
@@ -205,10 +201,10 @@ async function onMessage(u, env) {
     const missing = await missingChannels(env, fromId);
     if (missing.length) {
       const t = `${capHead(env)}\n\n🔒 <b>Join Required</b>\n\n` +
-        `Join the channels below to get this file:\n\n` +
+        `Please join both required channels to receive this file:\n\n` +
         missing.map((c, i) => `${i + 1}. ${esc(chanLabel(c))}`).join('\n') +
-        `\n\nAfter joining, tap <b>I Joined — Get File</b>.\n\n${capFoot(env)}`;
-      await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbJoin(missing, code, env) });
+        `\n\nAfter joining both channels, tap <b>I Joined — Get File</b>.\n\n${capFoot(env)}`;
+      await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbJoin(missing, code) });
       return;
     }
 
@@ -226,8 +222,8 @@ async function onMessage(u, env) {
       const r = await env.DB.prepare('SELECT chat_id, title, active FROM detected_channels ORDER BY added_at').all();
       det = r.results || [];
     } catch (e) {}
-    const t = `${capHead(env)}\n\n📢 <b>Required channels</b> (${src})\n\n` +
-      (list.length ? list.map((c, i) => `${i + 1}. <code>${esc(c)}</code>`).join('\n') : 'No channels found.') +
+    const t = `${capHead(env)}\n\n📢 <b>Force-join</b> (${src})\n\n` +
+      (list.length ? list.map((c, i) => `${i + 1}. <code>${esc(c)}</code>`).join('\n') : 'No channels configured.') +
       `\n\n<b>Detected:</b>\n` +
       (det.length ? det.map((d) => `${esc(d.title || '-')} · <code>${d.chat_id}</code> · ${d.active ? 'active' : 'off'}`).join('\n') : '-') +
       `\n\n<b>Auto-approve:</b> ${String(env.AUTO_APPROVE || '1') === '1' ? 'ON' : 'OFF'}\n<b>Auto-delete:</b> ${delMin(env)} min\n\n${capFoot(env)}`;
@@ -274,7 +270,7 @@ async function onMessage(u, env) {
     const r = await env.DB.prepare('DELETE FROM files WHERE code = ?').bind(code).run();
     await tg(env, 'sendMessage', {
       chat_id: chatId,
-      text: (r.meta && r.meta.changes) ? `✅ Deleted <code>${esc(code)}</code>` : `❌ Not found`,
+      text: (r.meta && r.meta.changes) ? `✅ Deleted <code>${esc(code)}</code>` : `❌ Code not found`,
       parse_mode: 'HTML'
     });
     return;
@@ -288,7 +284,7 @@ async function onMessage(u, env) {
     msg.photo ? { kind: 'photo', id: msg.photo[msg.photo.length - 1].file_id, title: 'photo', size: msg.photo[msg.photo.length - 1].file_size } : null;
 
   if (!f) {
-    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} Please send a file.\n\nCommands: /list · /stats · /channels · /clean · /del CODE`, parse_mode: 'HTML' });
+    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} Send an APK or supported file.\n\nCommands: /list · /stats · /channels · /clean · /del CODE`, parse_mode: 'HTML' });
     return;
   }
 
@@ -307,7 +303,7 @@ async function onMessage(u, env) {
   const t = `${capHead(env)}\n\n✅ <b>File Saved</b>\n\n📦 <b>${esc(f.title)}</b>\n` +
     (sizeText ? `📁 ${esc(sizeText)}\n` : '') +
     `🔑 Code: <code>${esc(code)}</code>\n\n🔗 <b>Share link</b>\n<code>${esc(link)}</code>\n\n` +
-    (dm > 0 ? `⏱ The file will be automatically deleted after ${dm} minutes.\n\n` : '') + capFoot(env);
+    (dm > 0 ? `⏱ The file will be deleted automatically after ${dm} minutes.\n\n` : '') + capFoot(env);
 
   await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: await kbMain(env) });
 }
@@ -328,10 +324,10 @@ async function onCallback(cq, env) {
   if (missing.length) {
     await tg(env, 'answerCallbackQuery', {
       callback_query_id: cq.id,
-      text: `Please join first: ${missing.map(chanLabel).join(', ')}`,
+      text: `Please join both required channels first: ${missing.map(chanLabel).join(', ')}`,
       show_alert: true
     });
-    if (msgId) await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: kbJoin(missing, code, env) });
+    if (msgId) await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: kbJoin(missing, code) });
     return;
   }
 
@@ -348,7 +344,7 @@ async function onCallback(cq, env) {
 async function sendFile(env, chatId, code) {
   const row = await env.DB.prepare('SELECT code, kind, file_id, title, caption, chat_id, message_id FROM files WHERE code = ?').bind(code).first();
   if (!row) {
-    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} <b>Invalid or expired link</b>\n\n${capFoot(env)}`, parse_mode: 'HTML', disable_web_page_preview: true });
+    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} <b>Link invalid</b>\n\n${capFoot(env)}`, parse_mode: 'HTML', disable_web_page_preview: true });
     return;
   }
 
@@ -372,7 +368,7 @@ async function sendFile(env, chatId, code) {
   }
 
   if (!sentId) {
-    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} Sorry, the file could not be delivered. Please try again.`, parse_mode: 'HTML' });
+    await tg(env, 'sendMessage', { chat_id: chatId, text: `${FLOWER} Unable to send the file right now. Please try again.`, parse_mode: 'HTML' });
     return;
   }
 
