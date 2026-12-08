@@ -19,7 +19,7 @@ const D = {
   HUB:     'https://eliteofficial.in'
 };
 
-const SPARK = '✦', LINE = '━━━━━━━━━━━━━━━━', FLOWER = '◆';
+const SPARK = '✦', LINE = '━━━━━━━━━━━━━━━━━━━━', FLOWER = '◆';
 
 export default {
   async fetch(request, env) {
@@ -112,8 +112,8 @@ async function missingChannels(env, userId) {
 
 /* ---------------- premium ---------------- */
 
-const capHead = (env) => `◈ <b>${esc(brand(env))}</b> ◈\n${LINE}`;
-const capFoot = (env) => `${LINE}\n<a href="${esc(hubUrl(env))}">ELITE OFFICIAL</a>  ·  Premium file delivery`;
+const capHead = (env) => `✦  <b>${esc(brand(env))}</b>  ✦\n${LINE}`;
+const capFoot = (env) => `${LINE}\n<a href="${esc(hubUrl(env))}">ELITE OFFICIAL</a>  ·  Official File Delivery`;
 
 function fileCaption(env, title, kind) {
   const icon = kind === 'video' ? '🎬' : kind === 'audio' ? '🎵' : kind === 'photo' ? '🖼' : kind === 'animation' ? '🎞' : '📦';
@@ -125,10 +125,19 @@ async function kbMain(env) {
   return { inline_keyboard: [[{ text: 'ELITE OFFICIAL', url: hubUrl(env) }]] };
 }
 
-function kbJoin(missing, code) {
-  const rows = missing.map((ch) => [{ text: ch === '@elitevishal' ? 'Join Channel 1' : 'Join Channel 2', url: chanLink(ch) }]);
-  rows.push([{ text: '✓ I Joined — Get File', callback_data: `chk:${code}` }]);
-  return { inline_keyboard: rows };
+function kbJoin(code) {
+  return { inline_keyboard: [
+    [{ text: '➜  JOIN CHANNEL 1', url: chanLink('@elitevishal') }],
+    [{ text: '➜  JOIN CHANNEL 2', url: chanLink('-1003835376484') }],
+    [{ text: '✓  I HAVE JOINED — VERIFY', callback_data: `chk:${code}` }]
+  ] };
+}
+
+function displayName(from) {
+  const first = (from && from.first_name ? from.first_name : '').trim();
+  const last = (from && from.last_name ? from.last_name : '').trim();
+  const full = [first, last].filter(Boolean).join(' ');
+  return full || (from && from.username ? `@${from.username}` : 'there');
 }
 
 /* ---------------- auto-detect channel ---------------- */
@@ -191,9 +200,10 @@ async function onMessage(u, env) {
           return;
         }
       }
+      const name = esc(displayName(msg.from));
       const t = isAdmin
-        ? `${capHead(env)}\n\n👑 <b>Admin Panel</b>\n\nSend a file to create a share link.\n\n<b>Commands</b>\n/list · /stats · /channels · /clean · /del CODE\n\n` + capFoot(env)
-        : `${capHead(env)}\n\n<b>Welcome to ELITEX BOT</b>\n\nOpen a valid file link to get your download.\nFast • Simple • Secure\n\n` + capFoot(env);
+        ? `${capHead(env)}\n\n👑 <b>ADMIN CONSOLE</b>\n<b>Welcome back, ${name}</b>\n\nSend an APK or supported file to create a private share link.\n\n<b>QUICK COMMANDS</b>\n<code>/list</code>  ·  <code>/stats</code>  ·  <code>/channels</code>\n<code>/clean</code>  ·  <code>/del CODE</code>\n\n` + capFoot(env)
+        : `${capHead(env)}\n\n<b>WELCOME, ${name.toUpperCase()}</b>\n\nYour file is ready when you open a valid ELITEX share link.\n\n<b>FAST  •  SECURE  •  DIRECT</b>\n\n` + capFoot(env);
       await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: await kbMain(env) });
       return;
     }
@@ -308,8 +318,8 @@ async function rememberAccess(env, userId, code) {
 }
 
 async function showJoinGate(env, chatId, userId, code, missing) {
-  const t = `${capHead(env)}\n\n🔒 <b>Channel membership required</b>\n\nJoin both channels below to unlock your file.\nOnce verified, this join screen will disappear and your file will be sent automatically.\n\n${capFoot(env)}`;
-  await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbJoin(missing, code) });
+  const t = `${capHead(env)}\n\n🔐 <b>UNLOCK YOUR FILE</b>\n\nJoin both official channels to continue.\n\n<b>STEP 1</b>  Join Channel 1\n<b>STEP 2</b>  Join Channel 2\n<b>STEP 3</b>  Tap <b>I HAVE JOINED — VERIFY</b>\n\n< i >Your file will be delivered automatically after verification.</i>\n\n${capFoot(env)}`.replace('< i >', '<i>');
+  await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbJoin(code) });
 }
 
 /* ---------------- callback ---------------- */
@@ -331,7 +341,7 @@ async function onCallback(cq, env) {
       text: `Please join both required channels first: ${missing.map(chanLabel).join(', ')}`,
       show_alert: true
     });
-    if (msgId) await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: kbJoin(missing, code) });
+    if (msgId) await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: kbJoin(code) });
     return;
   }
 
