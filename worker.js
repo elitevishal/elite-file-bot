@@ -112,7 +112,7 @@ async function missingChannels(env, userId) {
 /* ---------------- premium ---------------- */
 
 const capHead = (env) => `${FLOWER}${LINE}${FLOWER}\n   ${SPARK} <b>${esc(brand(env))}</b> ${SPARK}\n${FLOWER}${LINE}${FLOWER}`;
-const capFoot = (env) => `${FLOWER}${LINE}${FLOWER}\n💚 <a href="${esc(channelUrl(env))}">Join our channel</a>  ·  🌐 <a href="${esc(hubUrl(env))}">Our websites</a>`;
+const capFoot = (env) => `${FLOWER}${LINE}${FLOWER}\n💚 Our channels  ·  🌐 <a href="${esc(hubUrl(env))}">Our websites</a>`;
 
 function fileCaption(env, title, kind) {
   const icon = kind === 'video' ? '🎬' : kind === 'audio' ? '🎵' : kind === 'photo' ? '🖼' : kind === 'animation' ? '🎞' : '📦';
@@ -120,12 +120,17 @@ function fileCaption(env, title, kind) {
     `✅ 100% Safe &amp; Trusted\n⚡ Direct Download\n🎁 Free · No Sign-up\n\n` + capFoot(env)).slice(0, 1000);
 }
 
-const kbMain = (env) => ({
-  inline_keyboard: [
-    [{ text: '📢 Join Channel', url: channelUrl(env) }],
-    [{ text: '🌐 Elite Websites', url: hubUrl(env) }]
-  ]
-});
+async function kbMain(env) {
+  const list = await channels(env);
+  const rows = [];
+  for (const ch of list) {
+    const label = ch.startsWith('@') ? ch : 'Channel';
+    rows.push([{ text: `📢 Join ${label}`, url: chanLink(ch) }]);
+  }
+  if (!rows.length) rows.push([{ text: '📢 Join Channel', url: channelUrl(env) }]);
+  rows.push([{ text: '🌐 Elite Websites', url: hubUrl(env) }]);
+  return { inline_keyboard: rows };
+}
 
 function kbJoin(missing, code) {
   const rows = missing.map((ch) => [{ text: `📢 Join ${chanLabel(ch)}`, url: chanLink(ch) }]);
@@ -188,7 +193,7 @@ async function onMessage(u, env) {
         ? `${capHead(env)}\n\n👑 <b>Admin Panel</b>\n\n📤 File bhejo → link milega\n\n` +
           `<b>Commands</b>\n📋 /list\n📊 /stats\n📢 /channels\n🧹 /clean\n🗑 /del CODE\n\n` + capFoot(env)
         : `${capHead(env)}\n\n👋 <b>Welcome</b>\n\nYe bot share link se file bhejta hai.\n\nKoi link kholein — file turant milegi.\n\n` + capFoot(env);
-      await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbMain(env) });
+      await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: await kbMain(env) });
       return;
     }
 
@@ -299,7 +304,7 @@ async function onMessage(u, env) {
     `🔑 Code: <code>${esc(code)}</code>\n\n🔗 <b>Share link</b>\n<code>${esc(link)}</code>\n\n` +
     (dm > 0 ? `⏱ File ${dm} minute baad apne aap delete ho jayegi.\n\n` : '') + capFoot(env);
 
-  await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kbMain(env) });
+  await tg(env, 'sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: await kbMain(env) });
 }
 
 /* ---------------- callback ---------------- */
@@ -343,7 +348,7 @@ async function sendFile(env, chatId, code) {
   }
 
   const cap = fileCaption(env, row.title || 'file', row.kind);
-  const markup = kbMain(env);
+  const markup = await kbMain(env);
   let sentId = null;
 
   try {
