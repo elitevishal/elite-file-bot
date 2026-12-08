@@ -6,7 +6,7 @@
     {
       "binding": "DB",
       "database_name": "elite-file-bot",
-      "database_id": "PASTE_D1_ID_HERE"
+      "database_id": "3a4e1ef2-4210-4a57-9858-6eda38a9acdc"
     }
   ],
   "triggers": { "crons": ["*/5 * * * *"] }
